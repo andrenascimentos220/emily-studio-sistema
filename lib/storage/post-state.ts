@@ -5,6 +5,7 @@ import type { CorExata, ElementoOcultavel } from "@/lib/design/engine";
 import type { Sazonal } from "@/lib/design/seasonal";
 import type { Direcao } from "@/lib/design/kit";
 import { BUCKETS, ensureBucket } from "@/lib/storage/buckets";
+import { lerTexto } from "@/lib/storage/json-config";
 import { getSupabaseAdmin } from "@/lib/supabase/client";
 
 // Estado completo de cada post, guardado como JSON no bucket privado "posts-estado"
@@ -175,11 +176,11 @@ export async function savePostState(state: PostState): Promise<void> {
   if (error) throw new Error(`Supabase Storage (estado ${state.postId}): ${error.message}`);
 }
 
+/** Estado do post (null = não existe). Falha de leitura LANÇA: senão o post em andamento pareceria não existir. */
 export async function loadPostState(postId: string): Promise<PostState | null> {
   await ensureBucket(BUCKET);
-  const { data, error } = await storage().download(`${postId}.json`);
-  if (error || !data) return null;
-  return JSON.parse(await data.text()) as PostState;
+  const texto = await lerTexto(() => storage().download(`${postId}.json`), `estado ${postId}`);
+  return texto ? (JSON.parse(texto) as PostState) : null;
 }
 
 export async function removePostStates(postIds: string[]): Promise<void> {

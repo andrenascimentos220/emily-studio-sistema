@@ -1,8 +1,9 @@
 import "server-only";
 import { requireStudio } from "@/lib/auth/session";
-import { comHorariosPorDia, envelope, salvarHorariosPorDia } from "@/lib/agenda/horarios-dia";
+import { aplicarHorariosPorDia, comHorariosPorDia, envelope, salvarHorariosPorDia, type HorariosPorDia } from "@/lib/agenda/horarios-dia";
 import { check, checkOne, num, studioDb } from "@/lib/data/studio/db";
 import { salvarLanding } from "@/lib/data/studio/vitrine-landing";
+import { lerConfig } from "@/lib/storage/json-config";
 import { VITRINE_TEMAS, type StudioConfig, type VitrineTema } from "@/lib/studio/types";
 import type { StudioConfigInput, VitrineConfigInput } from "@/lib/validations/studio";
 
@@ -40,16 +41,41 @@ export function normalizarConfig(r: Record<string, unknown>): StudioConfig {
   };
 }
 
-/** Configuração do estúdio (cria a linha padrão se ainda não existir). */
-export async function getStudioConfig(): Promise<StudioConfig> {
+async function configDoBanco(): Promise<StudioConfig> {
   const { brandId } = await requireStudio();
   const db = studioDb();
   let row = check(await db.from("studio_config").select("*").eq("brand_id", brandId).maybeSingle(), "ler as configurações");
   if (!row) {
     row = checkOne(await db.from("studio_config").insert({ brand_id: brandId }).select("*").single(), "criar as configurações");
   }
-  const cfg = normalizarConfig(row as Record<string, unknown>);
-  return { ...cfg, horarios: await comHorariosPorDia(brandId, cfg.horarios) };
+  return normalizarConfig(row as Record<string, unknown>);
+}
+
+/** Configuração do estúdio (cria a linha padrão se ainda não existir). */
+export async function getStudioConfig(): Promise<StudioConfig> {
+  const cfg = await configDoBanco();
+  return { ...cfg, horarios: await comHorariosPorDia(cfg.brand_id, cfg.horarios) };
+}
+
+/**
+ * Para a tela que EDITA os horários: falha ao ler os horários por dia LANÇA. Com a leitura
+ * tolerante, o formulário abriria sem eles e salvar apagaria o que estava guardado.
+ */
+export async function getStudioConfigParaEditar(): Promise<StudioConfig> {
+  const cfg = await configDoBanco();
+  return { ...cfg, horarios: aplicarHorariosPorDia(cfg.horarios, await horariosSalvos(cfg.brand_id)) };
+}
+
+async function horariosSalvos(brandId: string): Promise<HorariosPorDia | null> {
+  // Mesmo arquivo de lib/agenda/horarios-dia.ts (que só tem a leitura tolerante).
+  const texto = await lerConfig(`agenda/horarios-${brandId}.json`);
+  if (!texto) return null;
+  try {
+    const v = JSON.parse(texto) as HorariosPorDia | null;
+    return v?.padrao && v.porDia ? v : null;
+  } catch {
+    return null; // arquivo corrompido
+  }
 }
 
 export async function saveStudioConfig(input: StudioConfigInput): Promise<StudioConfig> {

@@ -91,10 +91,10 @@ export const salvarAgendamentoAction = async (input: unknown) => executar(agenda
 export const finalizarAgendamentoAction = async (id: unknown) => executar(idSchema, id, (v) => agenda.finalizarAgendamento(v));
 export const reverterAgendamentoAction = async (id: unknown) => executar(idSchema, id, agenda.reverterAgendamento);
 export const excluirAgendamentoAction = async (id: unknown) => executar(idSchema, id, agenda.excluirAgendamento);
-export const alterarStatusAction = async (id: unknown, status: "confirmado" | "cancelado" | "faltou") =>
+export const alterarStatusAction = async (id: unknown, status: "confirmado" | "cancelado" | "faltou", encaixe = false) =>
   executar(idSchema, id, (v) => {
     if (!["confirmado", "cancelado", "faltou"].includes(status)) throw new AvisoError("Status inválido");
-    return agenda.alterarStatus(v, status);
+    return agenda.alterarStatus(v, status, encaixe === true);
   });
 
 // Financeiro ----------------------------------------------------------------------

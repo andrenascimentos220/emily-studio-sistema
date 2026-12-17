@@ -109,6 +109,9 @@ export async function sendWhatsAppButtons(
   try {
     return await sendWithRetry(to, payload, phoneNumberId);
   } catch (error) {
+    // Só quando a Meta RECUSOU (4xx). Num prazo esgotado ou erro 5xx a mensagem pode ter saído, e
+    // mandar o texto por cima duplicaria.
+    if (!(error instanceof WhatsAppApiError && error.status >= 400 && error.status < 500)) throw error;
     console.warn(`[whatsapp:send] botões recusados — enviando como texto:`, error instanceof Error ? error.message : error);
     return sendWhatsAppText(to, body, { phoneNumberId });
   }
@@ -220,6 +223,7 @@ async function postMessage(
         to,
         ...payload,
       }),
+      signal: AbortSignal.timeout(15_000),
     },
   );
 

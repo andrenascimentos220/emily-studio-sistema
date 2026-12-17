@@ -40,7 +40,7 @@ export async function downloadWhatsAppMedia(
   );
   const infoResponse = await fetch(
     `https://graph.facebook.com/${version}/${encodeURIComponent(mediaId)}`,
-    { headers, cache: "no-store" },
+    { headers, cache: "no-store", signal: AbortSignal.timeout(10_000) },
   );
   console.log(`[whatsapp:media] resposta info: HTTP ${infoResponse.status}`);
   if (!infoResponse.ok) {
@@ -56,7 +56,7 @@ export async function downloadWhatsAppMedia(
   console.log(
     `[whatsapp:media] URL obtida (mime=${info.mime_type}, file_size=${info.file_size ?? "?"}) — baixando ficheiro…`,
   );
-  const fileResponse = await fetch(info.url, { headers, cache: "no-store" });
+  const fileResponse = await fetch(info.url, { headers, cache: "no-store", signal: AbortSignal.timeout(25_000) });
   console.log(`[whatsapp:media] resposta download: HTTP ${fileResponse.status}`);
   if (!fileResponse.ok) {
     throw new Error(

@@ -1,5 +1,6 @@
 import "server-only";
 import { BUCKETS, ensureBucket } from "@/lib/storage/buckets";
+import { lerConfig } from "@/lib/storage/json-config";
 import { getSupabaseAdmin } from "@/lib/supabase/client";
 import { LANDING_VAZIA, landingSchema, type LandingInput } from "@/lib/validations/studio";
 
@@ -29,15 +30,18 @@ export function limparLanding(v: LandingInput): LandingInput {
   };
 }
 
+/**
+ * Textos salvos (vazio se o arquivo não existe). Falha de leitura LANÇA: no painel, um formulário
+ * vazio por engano apagaria tudo ao salvar; na vitrine, quem chama decide o que mostrar.
+ */
 export async function lerLanding(brandId: string): Promise<LandingInput> {
+  const texto = await lerConfig(caminho(brandId));
+  if (!texto) return LANDING_VAZIA;
   try {
-    await ensureBucket(BUCKETS.config);
-    const { data } = await storage().download(caminho(brandId));
-    if (!data) return LANDING_VAZIA;
-    const r = landingSchema.safeParse(JSON.parse(await data.text()));
+    const r = landingSchema.safeParse(JSON.parse(texto));
     return r.success ? limparLanding(r.data) : LANDING_VAZIA;
   } catch {
-    return LANDING_VAZIA;
+    return LANDING_VAZIA; // arquivo corrompido
   }
 }
 

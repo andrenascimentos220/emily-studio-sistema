@@ -1,8 +1,8 @@
 import "server-only";
 import { requireStudio } from "@/lib/auth/session";
 import { AvisoError, check, checkOne, num, studioDb } from "@/lib/data/studio/db";
-import { intervaloDoDia, paraTimestamp } from "@/lib/studio/format";
-import type { Agendamento, AgendamentoStatus } from "@/lib/studio/types";
+import { intervaloDoDia, paraTimestamp, partesLocais } from "@/lib/studio/format";
+import { REATIVAR_MESMO_ASSIM, type Agendamento, type AgendamentoStatus } from "@/lib/studio/types";
 import type { AgendamentoInput } from "@/lib/validations/studio";
 
 const SELECT = "*, cliente:clientes(id, nome, telefone, whatsapp, alergias), servico:servicos(id, nome, tipo)";
@@ -77,9 +77,37 @@ export async function reverterAgendamento(id: string): Promise<void> {
   check(await studioDb().rpc("reverter_agendamento", { p_agendamento: id }), "reverter o atendimento");
 }
 
-export async function alterarStatus(id: string, status: Extract<AgendamentoStatus, "confirmado" | "cancelado" | "faltou">): Promise<void> {
+/**
+ * Cancelar ou marcar falta libera o horário. Ao reativar, outra cliente pode já estar nele: avisa e só
+ * segue com `encaixe` (a dona do estúdio confirmou que quer as duas).
+ */
+export async function conferirReativacao(brandId: string, id: string): Promise<void> {
+  const db = studioDb();
+  const a = check(await db.from("agendamentos").select("inicio, duracao_min, status").eq("brand_id", brandId).eq("id", id).maybeSingle(), "conferir o horário");
+  if (!a || (a.status !== "cancelado" && a.status !== "faltou")) return;
+  const ini = Date.parse(a.inicio);
+  const fim = ini + (num(a.duracao_min) || 60) * 60_000;
+  const perto = check(
+    await db
+      .from("agendamentos")
+      .select("id, inicio, duracao_min, cliente:clientes(nome)")
+      .eq("brand_id", brandId)
+      .in("status", ["agendado", "confirmado", "concluido"])
+      .gte("inicio", new Date(ini - 86_400_000).toISOString())
+      .lt("inicio", new Date(fim).toISOString())
+      .order("inicio"),
+    "conferir o horário",
+  );
+  const outro = (perto ?? []).find((x) => x.id !== id && Date.parse(x.inicio) + (num(x.duracao_min) || 60) * 60_000 > ini);
+  if (!outro) return;
+  const nome = (outro.cliente as unknown as { nome: string } | null)?.nome ?? "outra cliente";
+  throw new AvisoError(`Esse horário já tem ${nome}, às ${partesLocais(outro.inicio).hora}. ${REATIVAR_MESMO_ASSIM}`);
+}
+
+export async function alterarStatus(id: string, status: Extract<AgendamentoStatus, "confirmado" | "cancelado" | "faltou">, encaixe = false): Promise<void> {
   const { brandId } = await requireStudio();
   await exigirDaMarca(id);
+  if (status === "confirmado" && !encaixe) await conferirReativacao(brandId, id);
   // A condição vai no próprio UPDATE: se outra aba ou o bot finalizar no meio, o concluído (com
   // receita lançada) não é sobrescrito.
   const r = check(

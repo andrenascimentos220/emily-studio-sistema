@@ -39,7 +39,9 @@ function getClient(): OpenAI {
   if (!apiKey) {
     throw new Error("OPENAI_API_KEY não configurada");
   }
-  client = new OpenAI({ apiKey });
+  // O padrão da biblioteca é 10 min com 2 novas tentativas, e a função do webhook dura 120 s: sem
+  // prazo, uma chamada travada derruba tudo antes de o bot conseguir avisar a cliente.
+  client = new OpenAI({ apiKey, timeout: 35_000, maxRetries: 1 });
   return client;
 }
 

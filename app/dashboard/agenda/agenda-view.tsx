@@ -45,7 +45,7 @@ import { Modal } from "@/components/ui/modal";
 import { NativeSelect, Textarea } from "@/components/ui/textarea";
 import { formatBRL, formatDiaLongo, formatHora, partesLocais, somarDias } from "@/lib/studio/format";
 import type { BloqueioPainel } from "@/lib/data/studio/bloqueios";
-import type { Agendamento, ItemCatalogo } from "@/lib/studio/types";
+import { REATIVAR_MESMO_ASSIM, type Agendamento, type ItemCatalogo } from "@/lib/studio/types";
 import { linkWhatsApp, preencherMensagem } from "@/lib/studio/whatsapp";
 
 type ClienteSimples = { id: string; nome: string; telefone: string | null };
@@ -98,6 +98,14 @@ export function AgendaView({
   const editar = (a: Agendamento) => {
     const { dia: d, hora } = partesLocais(a.inicio);
     setForm({ id: a.id, cliente_id: a.cliente_id, servico_id: a.servico_id ?? "", dia: d, hora, duracao_min: String(a.duracao_min), valor: String(a.valor), observacoes: a.observacoes });
+  };
+
+  /** Reativa; se outra cliente já ocupa o horário, mostra quem é e pergunta antes de encaixar. */
+  const reativar = async (id: string): Promise<Resultado<void>> => {
+    const r = await alterarStatusAction(id, "confirmado");
+    if (r.ok || !r.message.endsWith(REATIVAR_MESMO_ASSIM)) return r;
+    if (!window.confirm(r.message)) return { ok: false, message: "O atendimento continua como estava." };
+    return alterarStatusAction(id, "confirmado", true);
   };
 
   const rodar = <T,>(id: string, fn: () => Promise<Resultado<T>>, sucesso: string, confirmar?: string) => {
@@ -275,7 +283,7 @@ export function AgendaView({
                           </Button>
                         </>
                       ) : (
-                        <Button variant="outline" size="sm" disabled={acao.pending} onClick={() => rodar(a.id, () => alterarStatusAction(a.id, "confirmado"), "Atendimento reativado.")}>
+                        <Button variant="outline" size="sm" disabled={acao.pending} onClick={() => rodar(a.id, () => reativar(a.id), "Atendimento reativado.")}>
                           Reativar
                         </Button>
                       )}

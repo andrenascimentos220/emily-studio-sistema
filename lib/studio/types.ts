@@ -3,6 +3,8 @@
 
 export type CatalogoTipo = "servico" | "produto" | "campanha" | "curso";
 export type AgendamentoStatus = "agendado" | "confirmado" | "concluido" | "cancelado" | "faltou";
+/** Fim da mensagem que pede confirmação para reativar por cima de outro atendimento (painel ↔ servidor). */
+export const REATIVAR_MESMO_ASSIM = "Reativar mesmo assim?";
 export type LancamentoTipo = "receita" | "despesa";
 export const DESPESA_PESSOAL_CATEGORIAS = ["Pessoal", "Saúde/Beleza", "Lazer", "Casa", "Metas"] as const;
 export type DespesaPessoalCategoria = (typeof DESPESA_PESSOAL_CATEGORIAS)[number];

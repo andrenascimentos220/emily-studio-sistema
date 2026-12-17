@@ -4,8 +4,8 @@ import { comHorariosPorDia } from "@/lib/agenda/horarios-dia";
 import { carregarFotosEstudio } from "@/lib/data/studio-photos";
 import { TAG_RETRATO } from "@/lib/design/studio-photos";
 import { lerLanding } from "@/lib/data/studio/vitrine-landing";
-import { lerExtrasCatalogo } from "@/lib/data/studio/catalogo-extras";
-import type { LandingInput } from "@/lib/validations/studio";
+import { lerExtrasOuNull } from "@/lib/data/studio/catalogo-extras";
+import { LANDING_VAZIA, type LandingInput } from "@/lib/validations/studio";
 import { getBrandProfile } from "@/lib/data/brand-profile";
 import { normalizarConfig } from "@/lib/data/studio/config";
 import { studioDb } from "@/lib/data/studio/db";
@@ -79,16 +79,17 @@ export interface Vitrine {
 export async function getVitrine(): Promise<Vitrine | null> {
   "use cache";
   cacheTag(VITRINE_TAG);
-  // Longo de propósito: toda mudança no catálogo/vitrine/marca chama updateTag("vitrine").
-  cacheLife("hours");
-
   // Sem banco (build de Preview sem a service role): vitrine neutra em vez de quebrar o prerender.
   if (!bancoConfigurado()) {
+    cacheLife("hours");
     console.warn("[vitrine] banco não configurado neste ambiente: usando a marca neutra");
     return null;
   }
   const marca = await getBrandProfile();
-  if (!marca?.id) return null;
+  if (!marca?.id) {
+    cacheLife("hours");
+    return null;
+  }
 
   const db = studioDb();
   const [itensRes, cfgRes] = await Promise.all([
@@ -105,7 +106,20 @@ export async function getVitrine(): Promise<Vitrine | null> {
   ]);
   if (itensRes.error) console.error("[vitrine] catálogo indisponível:", itensRes.error.message);
   if (cfgRes.error) console.error("[vitrine] configuração indisponível:", cfgRes.error.message);
-  const [landing, fotos, extras] = await Promise.all([lerLanding(marca.id), carregarFotosEstudio(marca.id).catch(() => []), lerExtrasCatalogo(marca.id)]);
+  const [landingLida, fotosLidas, extrasLidos] = await Promise.all([
+    lerLanding(marca.id).catch(() => null),
+    carregarFotosEstudio(marca.id).catch(() => null),
+    lerExtrasOuNull(marca.id),
+  ]);
+  // Longo de propósito: toda mudança no catálogo/vitrine/marca chama updateTag("vitrine"). Se algo não
+  // pôde ser lido, a versão incompleta vale pouco: em cerca de 1 min a vitrine tenta de novo.
+  const incompleta = Boolean(itensRes.error || cfgRes.error || !landingLida || !fotosLidas || !extrasLidos);
+  if (incompleta) console.error("[vitrine] montada com dados incompletos: nova tentativa em cerca de 1 min");
+  if (incompleta) cacheLife("minutes");
+  else cacheLife("hours");
+  const landing = landingLida ?? LANDING_VAZIA;
+  const fotos = fotosLidas ?? [];
+  const extras = extrasLidos ?? {};
   const base = normalizarConfig((cfgRes.data ?? { brand_id: marca.id }) as Record<string, unknown>);
   const cfg = { ...base, horarios: await comHorariosPorDia(marca.id, base.horarios) };
 
@@ -123,7 +137,8 @@ export async function getVitrine(): Promise<Vitrine | null> {
       descricao: s.descricao ?? "",
       imagemUrl: s.imagem_url ?? null,
       fotos: (extras[s.id]?.fotos ?? []).filter((f) => f !== s.imagem_url),
-      exibirValor: extras[s.id]?.exibirValor ?? true,
+      // Sem saber quais preços são "sob consulta", não mostra nenhum.
+      exibirValor: extrasLidos ? (extras[s.id]?.exibirValor ?? true) : false,
       combo: tipo === "campanha" ? combo || null : null,
       tipo,
       agendavel: tipo !== "curso",

@@ -42,13 +42,18 @@ async function lerParaGravar(brandId: string): Promise<Record<string, ExtrasItem
   return texto ? extrasCatalogoSchema.parse(JSON.parse(texto)) : {};
 }
 
-/** Extras de exibição (painel e vitrine): falha de leitura = padrão, nunca derruba a página. */
+/** Extras de exibição no painel: falha de leitura = padrão, nunca derruba a página. */
 export async function lerExtrasCatalogo(brandId: string): Promise<Record<string, ExtrasItem>> {
+  return (await lerExtrasOuNull(brandId)) ?? {};
+}
+
+/** Como lerExtrasCatalogo, mas diz quando não conseguiu ler (null): a vitrine esconde os preços na dúvida. */
+export async function lerExtrasOuNull(brandId: string): Promise<Record<string, ExtrasItem> | null> {
   try {
     return await lerParaGravar(brandId);
   } catch (e) {
     console.error("[catalogo] extras indisponíveis:", e instanceof Error ? e.message.slice(0, 200) : e);
-    return {};
+    return null;
   }
 }
 

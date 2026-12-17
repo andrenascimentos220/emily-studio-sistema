@@ -3,6 +3,7 @@ import type { AgendaPendente } from "@/lib/agenda/texto";
 import type { AjusteEmAberto } from "@/lib/flow/context";
 import type { AgendaAbertaEstado } from "@/lib/flow/agenda-aberta/grade";
 import { BUCKETS, ensureBucket } from "@/lib/storage/buckets";
+import { lerConfig } from "@/lib/storage/json-config";
 import { getSupabaseAdmin } from "@/lib/supabase/client";
 
 // Memória da conversa de cada cliente (bucket privado "config", conversas/<telefone>.json):
@@ -49,12 +50,15 @@ export interface BriefingPendente {
 const path = (telefone: string) => `conversas/${telefone}.json`;
 const storage = () => getSupabaseAdmin().storage.from(BUCKETS.config.name);
 
+/** Conversa salva, ou uma nova se ainda não existe. Falha de leitura LANÇA: começar do zero gravaria o vazio por cima. */
 export async function loadConversation(telefone: string): Promise<Conversation> {
-  await ensureBucket(BUCKETS.config);
-  const { data } = await storage().download(path(telefone));
-  if (data) {
+  const salvo = await lerConfig(path(telefone)).catch(() => {
+    // Sem repassar o erro original: ele traz o caminho do arquivo, que contém o telefone.
+    throw new Error(`Supabase Storage (ler a conversa …${telefone.slice(-4)}): indisponível`);
+  });
+  if (salvo) {
     try {
-      const c = JSON.parse(await data.text()) as Conversation;
+      const c = JSON.parse(salvo) as Conversation;
       return { telefone, turnos: c.turnos ?? [], processadas: c.processadas ?? [], tutorialVisto: Boolean(c.tutorialVisto) || (c.turnos ?? []).some((t) => t.de === "bot"), dicasLegenda: Boolean(c.dicasLegenda), opcoesVistas: Boolean(c.opcoesVistas), ultimaFoto: c.ultimaFoto, ajusteEmAberto: c.ajusteEmAberto, fotosDeitadas: Array.isArray(c.fotosDeitadas) ? c.fotosDeitadas.slice(-5) : undefined, briefingPendente: c.briefingPendente && typeof c.briefingPendente.texto === "string" ? c.briefingPendente : undefined, agendaPendente: c.agendaPendente && typeof c.agendaPendente.tipo === "string" && typeof c.agendaPendente.em === "string" ? c.agendaPendente : undefined, agendaEm: typeof c.agendaEm === "string" ? c.agendaEm : undefined, agendaAberta: c.agendaAberta && Array.isArray(c.agendaAberta.dias) && typeof c.agendaAberta.em === "string" ? c.agendaAberta : undefined };
     } catch {
       // arquivo corrompido: recomeça

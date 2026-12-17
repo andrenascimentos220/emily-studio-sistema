@@ -46,7 +46,7 @@ export async function enviarPushParaEstudio(brandId: string, aviso: AvisoPush): 
     const { data, error } = await studioDb().from(TABELA).select("endpoint, p256dh, auth").eq("brand_id", brandId);
     if (error) throw new Error(error.message);
     return await enviarParaInscricoes((data ?? []) as InscricaoPush[], aviso, chaves, {
-      enviar: (sub, payload, opts) => sendNotification(sub, payload, opts),
+      enviar: (sub, payload, opts) => sendNotification(sub, payload, { ...opts, timeout: 10_000 }),
       remover: async (endpoints) => {
         const { error: e } = await studioDb().from(TABELA).delete().eq("brand_id", brandId).in("endpoint", endpoints);
         if (e) throw new Error(e.message);
