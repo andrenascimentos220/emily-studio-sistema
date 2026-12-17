@@ -198,6 +198,8 @@ export const agendamentoVitrineSchema = z.object({
   nascimento: z.union([z.literal(""), data]),
   alergias: texto(500),
   observacoes: texto(500),
+  /** Criada no navegador: reenviar a mesma reserva não cria outra. */
+  chave: uuid.optional(),
   /** Campo-isca invisível: robôs preenchem, pessoas não. */
   site: z.string().max(0, "Envio inválido").optional().default(""),
 });

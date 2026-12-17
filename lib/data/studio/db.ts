@@ -26,6 +26,18 @@ export function check<T>(res: { data: T; error: { message: string; code?: string
   return res.data;
 }
 
+/** Código que o banco devolve quando a trava da agenda recusa um horário já ocupado. */
+export const HORARIO_OCUPADO_SQL = "AG001";
+
+/**
+ * Grava um agendamento informando se é encaixe. Enquanto a coluna "encaixe" não existir no banco
+ * (antes da Parte A da migration da agenda), a API recusa sem gravar nada: repete sem o campo.
+ */
+export async function comEncaixe<T extends { error: { code?: string } | null }>(encaixe: boolean, gravar: (extra: { encaixe?: boolean }) => PromiseLike<T>): Promise<T> {
+  const r = await gravar({ encaixe });
+  return r.error?.code === "PGRST204" || r.error?.code === "42703" ? gravar({}) : r;
+}
+
 export type Linha = { id: string } & Record<string, unknown>;
 
 /** Como check(), para .single(): a linha precisa existir. */

@@ -45,6 +45,7 @@ import { Modal } from "@/components/ui/modal";
 import { NativeSelect, Textarea } from "@/components/ui/textarea";
 import { formatBRL, formatDiaLongo, formatHora, partesLocais, somarDias } from "@/lib/studio/format";
 import type { BloqueioPainel } from "@/lib/data/studio/bloqueios";
+import { salvarComEncaixe } from "@/lib/studio/encaixe";
 import { REATIVAR_MESMO_ASSIM, type Agendamento, type ItemCatalogo } from "@/lib/studio/types";
 import { linkWhatsApp, preencherMensagem } from "@/lib/studio/whatsapp";
 
@@ -345,7 +346,8 @@ function AgendamentoModal({
 
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
-    acao.run(() => salvarAgendamentoAction(form), () => setForm(null), form.id ? "Atendimento atualizado." : "Atendimento agendado.");
+    const enviar = () => salvarComEncaixe((encaixe) => salvarAgendamentoAction(form, encaixe), (pergunta) => window.confirm(pergunta));
+    acao.run(enviar, () => setForm(null), form.id ? "Atendimento atualizado." : "Atendimento agendado.");
   };
 
   return (

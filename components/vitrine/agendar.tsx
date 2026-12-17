@@ -91,6 +91,8 @@ export function FluxoAgendamento({
   const pedido = useRef(0);
   /** Horário cujo envio ficou sem resposta: pode já estar reservado para esta cliente. */
   const incerta = useRef<string | null>(null);
+  /** Uma chave por serviço e horário: reenviar depois de uma queda devolve a mesma reserva. */
+  const reserva = useRef({ alvo: "", chave: "" });
 
   const escolherDia = (d: string, aviso: string | null = null) => {
     setDia(d);
@@ -112,7 +114,9 @@ export function FluxoAgendamento({
     setErro(null);
     startEnviar(async () => {
       const chave = `${dia} ${hora}`;
-      const r = await enviarReserva(() => agendarAction({ servico_id: servico.id, dia, hora, ...f }), { jaIncerta: incerta.current === chave });
+      const alvo = `${servico.id} ${chave}`;
+      if (reserva.current.alvo !== alvo) reserva.current = { alvo, chave: crypto.randomUUID() };
+      const r = await enviarReserva(() => agendarAction({ servico_id: servico.id, dia, hora, chave: reserva.current.chave, ...f }), { jaIncerta: incerta.current === chave });
       if (r.tipo === "ok") {
         setComprovante(r.data);
         setEtapa("pronto");

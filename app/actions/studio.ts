@@ -87,7 +87,8 @@ export const excluirItemCatalogoAction = async (id: unknown) =>
   executar(idSchema, id, catalogo.excluirItemCatalogo, { vitrine: true });
 
 // Agenda --------------------------------------------------------------------------
-export const salvarAgendamentoAction = async (input: unknown) => executar(agendamentoSchema, input, agenda.salvarAgendamento);
+export const salvarAgendamentoAction = async (input: unknown, encaixe = false) =>
+  executar(agendamentoSchema, input, (v) => agenda.salvarAgendamento(v, encaixe === true));
 export const finalizarAgendamentoAction = async (id: unknown) => executar(idSchema, id, (v) => agenda.finalizarAgendamento(v));
 export const reverterAgendamentoAction = async (id: unknown) => executar(idSchema, id, agenda.reverterAgendamento);
 export const excluirAgendamentoAction = async (id: unknown) => executar(idSchema, id, agenda.excluirAgendamento);

@@ -8,6 +8,7 @@ import { nomeBonito } from "@/lib/studio/texto-pt";
 import type { AgendamentoVitrineInput } from "@/lib/validations/studio";
 import { agendamentoVitrineSchema } from "@/lib/validations/studio";
 import { BOTOES_AGENDA, linkParaCliente, mensagemParaCliente, resumoNovoAgendamento } from "@/lib/agenda/texto";
+import { alergiasParaAviso } from "@/lib/studio/alergias";
 import { urlPublica } from "@/lib/site-url";
 import { bloqueiosEntre, BloqueiosIndisponiveis, comoOcupados } from "@/lib/agenda/bloqueios";
 import { comHorariosPorDia } from "@/lib/agenda/horarios-dia";
@@ -119,31 +120,56 @@ export async function agendarPelaVitrine(input: AgendamentoVitrineInput, opts: {
   const exp = expedienteDo(cfg.horarios, v.dia);
   if (v.hora < exp.inicio || partesLocais(fim).hora > exp.fim || partesLocais(fim).dia !== v.dia) throw new AgendamentoErro(MENSAGENS.FORA_DO_EXPEDIENTE);
 
-  const { data, error } = await studioDb().rpc("agendar_pela_vitrine", {
-    p_brand: brandId,
-    p_servico: servico.id,
-    p_inicio: inicio,
-    p_nome: nomeBonito(v.nome),
-    p_telefone: v.telefone,
-    p_nascimento: v.nascimento || null,
-    p_alergias: v.alergias,
-    p_observacoes: v.observacoes,
-  });
+  const reservar = (extra: { p_chave?: string }) =>
+    studioDb().rpc("agendar_pela_vitrine", {
+      p_brand: brandId,
+      p_servico: servico.id,
+      p_inicio: inicio,
+      p_nome: nomeBonito(v.nome),
+      p_telefone: v.telefone,
+      p_nascimento: v.nascimento || null,
+      p_alergias: v.alergias,
+      p_observacoes: v.observacoes,
+      ...extra,
+    });
+  let { data, error } = await reservar(v.chave ? { p_chave: v.chave } : {});
+  // Antes da Parte A da migration da agenda, a função ainda não conhece p_chave: a API recusa sem
+  // executar nada, então repetir sem a chave não duplica a reserva.
+  if (error?.code === "PGRST202" && v.chave) ({ data, error } = await reservar({}));
   if (error) {
     const codigo = Object.keys(MENSAGENS).find((k) => error.message.includes(k));
     if (codigo) throw new AgendamentoErro(MENSAGENS[codigo]);
     console.error("[vitrine] falha ao agendar:", error);
     throw new AgendamentoErro("Não foi possível concluir o agendamento. Tente novamente.");
   }
-  const r = data as { agendamento_id: string; cliente_nome: string; whatsapp: string; inicio: string; fim: string; alergias: string };
+  const r = data as { agendamento_id: string; cliente_nome: string; whatsapp: string; inicio: string; fim: string; alergias: string; repetida?: boolean; ja_avisado?: boolean };
   const { dia, hora } = partesLocais(r.inicio);
   const horaFim = partesLocais(r.fim).hora;
-  const alergiasAgora = v.alergias || r.alergias; // só para o aviso do estúdio
+  const alergiasAgora = alergiasParaAviso(v.alergias, r.alergias); // só para o aviso do estúdio
+
+  // Rota sem login: saber o WhatsApp de alguém não pode revelar a ficha dela. O comprovante só
+  // repete o que veio NESTA requisição; nome e alergias do cadastro vão apenas para o estúdio.
+  const contato = normalizarWhatsApp(marca.telefone);
+  const comprovante = (estudioAvisado: boolean): Comprovante => ({
+    codigo: r.agendamento_id.slice(0, 8).toUpperCase(),
+    nome: nomeBonito(v.nome),
+    servico: servico.nome,
+    valor: servico.preco,
+    dia,
+    hora,
+    horaFim,
+    alergias: v.alergias,
+    estudioAvisado,
+    whatsappEstudio: contato ? `https://wa.me/${contato}` : null,
+  });
 
   // A reserva da vitrine já nasce CONFIRMADA (é o que o comprovante diz à cliente). A função atômica
   // do banco grava "agendado" (trava o horário); promove na sequência, só se ainda estiver assim.
   const { error: erroConfirmar } = await studioDb().from("agendamentos").update({ status: "confirmado" }).eq("id", r.agendamento_id).eq("status", "agendado");
   if (erroConfirmar) console.error("[vitrine] reserva gravada, mas não consegui marcar como confirmada:", erroConfirmar.message);
+
+  // Reenvio de uma reserva que o estúdio já recebeu: só devolve o comprovante.
+  if (r.repetida && r.ja_avisado) return comprovante(true);
 
   // Push nativo nos aparelhos do painel, EM PARALELO e isolado do WhatsApp: nunca lança, e uma falha
   // de um canal não segura o outro nem o agendamento. Aguardado antes de responder (serverless).
@@ -183,22 +209,7 @@ export async function agendarPelaVitrine(input: AgendamentoVitrineInput, opts: {
   }
   await registrarEnvioDoAviso(r.agendamento_id, envio ? { ok: true, envio } : { ok: false, erro: erroAviso ?? "Falha ao enviar pelo WhatsApp" });
   await push;
-
-  // Rota sem login: saber o WhatsApp de alguém não pode revelar a ficha dela. O comprovante só
-  // repete o que veio NESTA requisição; nome e alergias do cadastro vão apenas para o estúdio.
-  const contato = normalizarWhatsApp(marca.telefone);
-  return {
-    codigo: r.agendamento_id.slice(0, 8).toUpperCase(),
-    nome: nomeBonito(v.nome),
-    servico: servico.nome,
-    valor: servico.preco,
-    dia,
-    hora,
-    horaFim,
-    alergias: v.alergias,
-    estudioAvisado: avisado,
-    whatsappEstudio: contato ? `https://wa.me/${contato}` : null,
-  };
+  return comprovante(avisado);
 }
 
 /** Botões do aviso de nova reserva (≤ 20 caracteres): 📅 Agenda do dia · 🔄 Remarcar · ❌ Cancelar. */

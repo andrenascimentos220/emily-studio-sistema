@@ -37,7 +37,7 @@ import {
   type BotaoAgenda,
 } from "@/lib/agenda/texto";
 import { finalizarDaMarca } from "@/lib/data/studio/agenda";
-import { studioDb } from "@/lib/data/studio/db";
+import { comEncaixe, HORARIO_OCUPADO_SQL, studioDb } from "@/lib/data/studio/db";
 import { formatBRL, formatData, hojeISO, intervaloDoDia, paraTimestamp, partesLocais, primeiroNome, somarDias } from "@/lib/studio/format";
 import { diaDaSemana, expedienteDo, horariosLivres, resumoHorarios } from "@/lib/studio/horarios";
 import type { AgendamentoStatus } from "@/lib/studio/types";
@@ -529,6 +529,7 @@ async function gravarAgendamento(c: Contexto, p: Extract<AgendaPendente, { tipo:
     .insert({ brand_id: c.brandId, cliente_id: clienteId, servico_id: p.servicoId, inicio: p.inicio, duracao_min: p.duracao, valor: p.valor, status: "confirmado", observacoes: "" })
     .select("id")
     .single();
+  if (ag.error?.code === HORARIO_OCUPADO_SQL) return [{ texto: `⚠️ Esse horário acabou de ser ocupado. Não marquei nada — me diga outro horário para ${primeiroNome(p.clienteNome)}.` }];
   if (ag.error) throw new Error(`agenda: ${ag.error.message}`);
   const { data: cli } = await db.from("clientes").select("telefone, whatsapp").eq("id", clienteId).maybeSingle();
   const msg = mensagemParaCliente(c.cfg.msg_confirmacao, { nome: p.clienteNome, servico: p.servicoNome, dia, hora: h, preco: p.valor }, hoje);
@@ -691,7 +692,8 @@ async function gravarRemarcacao(c: Contexto, p: Extract<AgendaPendente, { tipo: 
     );
   }
 
-  const { data, error } = await studioDb().from("agendamentos").update({ inicio: p.inicio }).eq("brand_id", c.brandId).eq("id", p.id).in("status", ATIVOS).select(SELECT);
+  const { data, error } = await comEncaixe(false, (extra) => studioDb().from("agendamentos").update({ inicio: p.inicio, ...extra }).eq("brand_id", c.brandId).eq("id", p.id).in("status", ATIVOS).select(SELECT));
+  if (error?.code === HORARIO_OCUPADO_SQL) return [{ texto: "⚠️ Esse horário acabou de ser ocupado. Não remarquei: o atendimento continua como estava. Peça de novo com outro horário." }];
   if (error) throw new Error(`agenda: ${error.message}`);
   const l = (data?.[0] ?? null) as unknown as Linha | null;
   if (!l) return [{ texto: NAO_MARCADO }];

@@ -1,4 +1,5 @@
 import "server-only";
+import { alergiasParaAviso } from "@/lib/studio/alergias";
 import { studioDb } from "@/lib/data/studio/db";
 import { BOTOES_AGENDA } from "@/lib/agenda/texto";
 import { partesLocais } from "@/lib/studio/format";
@@ -83,7 +84,7 @@ interface LinhaAviso {
   observacoes: string | null;
   notificacao_status: StatusAviso | null;
   notificacao_via: "template" | "interativo" | null;
-  cliente: { nome: string; telefone: string | null; whatsapp: string | null } | null;
+  cliente: { nome: string; telefone: string | null; whatsapp: string | null; alergias: string | null } | null;
   servico: { nome: string } | null;
 }
 
@@ -95,7 +96,7 @@ export async function registrarStatusDoAviso(st: WhatsAppStatus): Promise<boolea
   if (!st.id || colunasAusentes) return false;
   const { data, error } = await studioDb()
     .from("agendamentos")
-    .select("id, inicio, duracao_min, valor, alergias, observacoes, notificacao_status, notificacao_via, cliente:clientes(nome, telefone, whatsapp), servico:servicos(nome)")
+    .select("id, inicio, duracao_min, valor, alergias, observacoes, notificacao_status, notificacao_via, cliente:clientes(nome, telefone, whatsapp, alergias), servico:servicos(nome)")
     .eq("notificacao_wamid", st.id)
     .maybeSingle();
   if (error) {
@@ -142,7 +143,7 @@ async function reenviarComoTemplate(destino: string, ag: LinhaAviso, tpl: { nome
     dia,
     hora,
     horaFim,
-    alergias: ag.alergias,
+    alergias: alergiasParaAviso(ag.alergias, ag.cliente?.alergias),
     observacoes: ag.observacoes,
   });
   const wamid = await sendWhatsAppTemplate(destino, tpl, params, { quickReplyPayloads: payloadsDosBotoes(botoes) });
