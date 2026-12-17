@@ -1,0 +1,70 @@
+/* Editor de fotos: só o que o Tailwind não faz bem (controle deslizante e gestos). CSS comum com prefixo:
+   a regra "*.css" do Turbopack em next.config.ts não gera nomes de CSS Modules. */
+
+.retoque-tela {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.retoque-foto {
+  touch-action: none;
+}
+
+.retoque-faixa {
+  scrollbar-width: none;
+}
+.retoque-faixa::-webkit-scrollbar {
+  display: none;
+}
+
+/* Trilho preenchido a partir do neutro (--de) até o valor (--ate), em %. */
+.retoque-controle {
+  --de: 0%;
+  --ate: 0%;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: pointer;
+}
+.retoque-controle::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, rgb(255 255 255 / 0.18) var(--de), var(--primary) var(--de), var(--primary) var(--ate), rgb(255 255 255 / 0.18) var(--ate));
+}
+.retoque-controle::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, rgb(255 255 255 / 0.18) var(--de), var(--primary) var(--de), var(--primary) var(--ate), rgb(255 255 255 / 0.18) var(--ate));
+}
+.retoque-controle::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -11px;
+  border: 3px solid #1b1f25;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.retoque-controle::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 3px solid #1b1f25;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.retoque-controle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -8px;
+  border-radius: 12px;
+}
+.retoque-controle:disabled {
+  opacity: 0.4;
+}

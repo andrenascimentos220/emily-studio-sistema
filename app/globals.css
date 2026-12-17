@@ -1,0 +1,228 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-body-face);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-heading-face);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --font-body-face: var(--font-geist-sans);
+  --font-heading-face: var(--font-geist-sans);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  }
+}
+
+/* Identidade Emily Matos Studio (painel, login e vitrine). Paleta da marca:
+   #F7ACCF rosa · #D49FAF rosé · #A16585 malva · #373F47 grafite · #E0E0E0 névoa.
+   Contrastes WCAG medidos (fundo #1B1F25 / card #252B32):
+     texto #E0E0E0 12,5:1 / 10,8:1 · secundário #B4BAC1 8,5:1 / 7,3:1
+     primária #F7ACCF 9,3:1 / 8,0:1 · acento #D49FAF 7,4:1 / 6,4:1
+     texto #2A1B24 sobre botão #F7ACCF 9,2:1
+   O malva #A16585 tem só 3,7:1: uso decorativo (degradês, brilhos, bordas), nunca texto pequeno. */
+.theme-studio {
+  color-scheme: dark;
+  --font-body-face: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-heading-face: var(--font-playfair), ui-serif, Georgia, serif;
+  --brand-rosa: #f7accf;
+  --brand-rose: #d49faf;
+  --brand-malva: #a16585;
+  --brand-grafite: #373f47;
+  --brand-nevoa: #e0e0e0;
+  --background: #1b1f25;
+  --foreground: #e0e0e0;
+  --card: #252b32;
+  --card-foreground: #e0e0e0;
+  --popover: #2a3139;
+  --popover-foreground: #e0e0e0;
+  --primary: #f7accf;
+  --primary-foreground: #2a1b24;
+  --secondary: #373f47;
+  --secondary-foreground: #e0e0e0;
+  --muted: #2a3139;
+  --muted-foreground: #b4bac1;
+  --accent: #373f47;
+  --accent-foreground: #e0e0e0;
+  --destructive: #ff8a8a;
+  --border: rgb(224 224 224 / 0.12);
+  --input: rgb(224 224 224 / 0.2);
+  --ring: #f7accf;
+  --chart-1: #f7accf;
+  --chart-2: #d49faf;
+  --chart-3: #a16585;
+  --chart-4: #e0e0e0;
+  --chart-5: #373f47;
+  font-family: var(--font-body-face);
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* Fundo de ambientação com foto: desfocada, escurecida (camada ≥ 80%) e com vinheta,
+   para que nenhum texto ou cartão perca legibilidade. */
+.studio-ambiente {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.studio-ambiente img {
+  filter: blur(28px) saturate(1.1);
+  transform: scale(1.15);
+}
+.studio-ambiente::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgb(27 31 37 / 0.78), rgb(27 31 37 / 0.94) 70%),
+    linear-gradient(180deg, rgb(27 31 37 / 0.6), rgb(27 31 37 / 0.96));
+}
+/* Painel: só a cor da foto aparece (dados em primeiro lugar). */
+.studio-ambiente--sutil img {
+  filter: blur(48px) saturate(1.2);
+}
+.studio-ambiente--sutil::after {
+  background:
+    radial-gradient(90% 60% at 85% 0%, rgb(161 101 133 / 0.18), transparent 70%),
+    linear-gradient(180deg, rgb(27 31 37 / 0.9), rgb(27 31 37 / 0.97));
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* Vitrine pública, páginas legais e o modal de agendamento (que fica dentro delas): anel de
+     foco visível SÓ na navegação por teclado (o toque/clique não mostra nada). Fica na camada
+     base, então botões com foco próprio (focus-visible:ring-…) mantêm o deles. */
+  .vitrine-publica :focus-visible {
+    outline: 2px solid var(--brand-rosa, var(--ring));
+    outline-offset: 3px;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+/* Painel no celular: botões e campos com altura de toque confortável (≥ 40 px). No computador, com
+   mouse, continuam compactos. Só vale dentro de `.toque` (o Simulador tem layout próprio). */
+@media (max-width: 767px), (pointer: coarse) {
+  .toque [data-slot="button"],
+  .toque [data-slot="input"],
+  .toque [data-slot="select"] {
+    min-height: 2.5rem;
+  }
+  .toque [data-slot="button"] {
+    min-width: 2.5rem;
+  }
+}
