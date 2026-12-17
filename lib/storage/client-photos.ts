@@ -1,7 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabase/client";
 import { BUCKETS, ensureBucket } from "@/lib/storage/buckets";
+import { referenciaDaFoto } from "@/lib/storage/foto-privada";
 
-// Fotos próprias enviadas pelo cliente no WhatsApp (bucket público "fotos-clientes").
+// Fotos próprias enviadas pelo cliente no WhatsApp (bucket privado "fotos-clientes").
+// As funções devolvem a referência da foto, lida por lerImagem() em lib/storage/foto-privada.ts.
 //   <telefone>/pendente.<ext>   foto recebida sem pedido; usada no próximo post (validade 24h)
 //   <telefone>/<id>.<ext>       foto já associada a um post
 
@@ -25,10 +27,6 @@ function storage() {
   return getSupabaseAdmin().storage.from(BUCKET.name);
 }
 
-function publicUrl(path: string): string {
-  return storage().getPublicUrl(path).data.publicUrl;
-}
-
 async function upload(path: string, data: ArrayBuffer, mimeType: string): Promise<string> {
   await ensureBucket(BUCKET);
   const { error } = await storage().upload(path, data, {
@@ -36,10 +34,10 @@ async function upload(path: string, data: ArrayBuffer, mimeType: string): Promis
     upsert: true,
   });
   if (error) throw new Error(`Supabase Storage (enviar foto da cliente): ${error.message}`);
-  return publicUrl(path);
+  return referenciaDaFoto(path);
 }
 
-/** Salva a foto enviada para um post específico e devolve a URL pública. */
+/** Salva a foto enviada para um post específico e devolve a referência dela. */
 export function saveClientPhoto(
   telefone: string,
   nome: string,
@@ -73,7 +71,7 @@ async function removePendingPhotos(telefone: string): Promise<void> {
 
 /**
  * Se o cliente tem uma foto pendente com menos de 24h, associa-a ao post (move o arquivo)
- * e devolve a URL pública; senão devolve null (e apaga fotos pendentes vencidas).
+ * e devolve a referência; senão devolve null (e apaga fotos pendentes vencidas).
  */
 export async function consumePendingPhoto(
   telefone: string,
@@ -93,7 +91,7 @@ export async function consumePendingPhoto(
   const to = `${telefone}/${postId}.${file.name.split(".").pop()}`;
   const { error } = await storage().move(from, to);
   if (error) throw new Error(`Supabase Storage (associar foto ao post): ${error.message}`);
-  return publicUrl(to);
+  return referenciaDaFoto(to);
 }
 
 /**

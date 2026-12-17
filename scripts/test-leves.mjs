@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 
 const SUITE = [
-  "test-photo-editor.mts",
+  "test-photo-editor.mts", "test-fotos-clientes.mjs",
   "test-pente-fino.mjs", "test-push.mts", "test-agenda-aberta.mts", "test-enquadramento.mjs", "test-design.mjs", "test-bot-texto.mjs",
 ];
 

@@ -98,6 +98,8 @@ flowchart TD
 - **Estúdio = `brand_id`.** Vem da sessão ou do resolvedor público, nunca do navegador.
 - **RLS ligada e sem policy.** As chaves públicas não leem nenhuma tabela. O servidor usa a service role depois
   de `requireStudio()`.
+- **Fotos de clientes em bucket privado.** Os registros guardam só a referência; o servidor lê os bytes com a service
+  role (`lib/storage/foto-privada.ts`). Nenhum fluxo entrega essas fotos por URL.
 - **Configurações em JSON no Storage privado.** Folgas, galeria e memória do bot ficam no bucket `config`.
   Uma falha de leitura interrompe a gravação, para nunca sobrescrever dados com uma lista vazia.
 - **Vitrine em cache** (`"use cache"` com tag), renovada a cada edição no painel.

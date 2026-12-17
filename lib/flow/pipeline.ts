@@ -161,6 +161,7 @@ import { agendaAbertaAtiva, botaoAgendaAberta, iniciarAgendaAberta, tratarMensag
 import { lerPedidoAgendaAberta } from "@/lib/flow/agenda-aberta/pedido";
 import { hojeISO } from "@/lib/studio/format";
 import { consumePendingPhoto, PENDING_PHOTO_TTL_MS, saveClientPhoto, savePendingPhoto, takePendingAsReference } from "@/lib/storage/client-photos";
+import { lerImagem } from "@/lib/storage/foto-privada";
 import { addTurn, loadConversation, markHandled, recentTurns, saveConversation, type Conversation } from "@/lib/storage/conversation";
 import { claimMessage } from "@/lib/storage/message-claim";
 import { loadPostState, savePostState, SNAPSHOT_KEYS, type PostSnapshot, type PostState } from "@/lib/storage/post-state";
@@ -412,7 +413,7 @@ async function processarLote(telefone: string, itens: Entrada[]): Promise<void> 
       }
       if (!text && !pendente) {
         const url = await savePendingPhoto(ctx.to, f.data, f.mimeType);
-        console.log(`${tag}: foto guardada como pendente para o próximo pedido — ${url}`);
+        console.log(`${tag}: foto guardada como pendente para o próximo pedido — ${semTelefone(url)}`);
         await marcarSeDeitada(ctx, url, f.data);
         await reply(ctx, MSG.fotoGuardada);
         return;
@@ -970,8 +971,8 @@ async function keepPhotoForLater(fotoUrl: string, latest: LatestPost | null, mes
     await ack(ctx, MSG.usandoFoto(ctx.nome));
     return revisePost(latest, semAcoes(), { pedido: "Usar a foto enviada.", messageId, fotoUrl }, ctx);
   }
-  const res = await fetch(fotoUrl);
-  if (res.ok) await savePendingPhoto(ctx.to, await res.arrayBuffer(), res.headers.get("content-type") ?? "image/jpeg");
+  const foto = await lerImagem(fotoUrl);
+  await savePendingPhoto(ctx.to, foto.data, foto.mimeType);
   if (avisar) await reply(ctx, MSG.fotoGuardada);
 }
 
@@ -2721,9 +2722,9 @@ async function referenciaGuardada(latest: LatestPost | null, ctx: Ctx): Promise<
   }
   const u = ctx.conv.ultimaFoto;
   if (!u || Date.now() - Date.parse(u.em) > 30 * 60_000) return undefined;
-  const res = await fetch(u.url).catch(() => null);
-  if (!res?.ok) return undefined;
-  const leitura = await lerReferencia(await res.arrayBuffer(), res.headers.get("content-type") ?? "image/jpeg", ctx);
+  const foto = await lerImagem(u.url).catch(() => null);
+  if (!foto) return undefined;
+  const leitura = await lerReferencia(foto.data, foto.mimeType, ctx);
   if (!leitura) return undefined;
   // Era referência, não foto: deixa de valer como "a minha foto".
   ctx.conv.ultimaFoto = undefined;

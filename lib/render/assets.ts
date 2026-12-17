@@ -7,6 +7,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { DEFAULT_FRAMING, type PhotoFraming } from "@/lib/design/styles";
 import { folgaDoRecorte, tamanhoOrientado, tratarFoto } from "@/lib/render/photo";
+import { lerImagem } from "@/lib/storage/foto-privada";
 
 const cache = new Map<string, Promise<Buffer>>();
 const MAX_CACHE = 40;
@@ -19,11 +20,7 @@ function highRes(url: string): string {
 async function fetchBuffer(url: string): Promise<Buffer> {
   let p = cache.get(url);
   if (!p) {
-    p = (async () => {
-      const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20_000) });
-      if (!r.ok) throw new Error(`imagem ${url}: HTTP ${r.status}`);
-      return Buffer.from(await r.arrayBuffer());
-    })();
+    p = lerImagem(url).then((r) => Buffer.from(r.data));
     p.catch(() => cache.delete(url));
     cache.set(url, p);
     if (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value!);

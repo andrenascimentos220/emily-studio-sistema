@@ -5,6 +5,7 @@
 import sharp from "sharp";
 import { clampFraming, DEFAULT_FRAMING, posicaoNoRecorte, type PhotoFraming } from "@/lib/design/styles";
 import { analisar, finalizar, orientar, revelacao, revelar } from "@/lib/render/photo";
+import { lerImagem } from "@/lib/storage/foto-privada";
 
 export interface Foco {
   /** Fração da largura/altura da foto original (0 a 1). */
@@ -26,11 +27,7 @@ const cache = new Map<string, Promise<Buffer>>();
 async function baixar(url: string): Promise<Buffer> {
   const emCache = cache.get(url);
   if (emCache) return emCache;
-  const p = (async () => {
-    const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) throw new Error(`foto indisponível (${res.status})`);
-    return Buffer.from(await res.arrayBuffer());
-  })();
+  const p = lerImagem(url).then((r) => Buffer.from(r.data));
   cache.set(url, p);
   p.catch(() => cache.delete(url));
   while (cache.size > 6) cache.delete(cache.keys().next().value as string);

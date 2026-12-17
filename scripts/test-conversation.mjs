@@ -235,7 +235,7 @@ const estiloPost1 = st1?.layoutStyle;
 const fotoBytes = Buffer.from(await (await fetch("https://images.pexels.com/photos/5128228/pexels-photo-5128228.jpeg?auto=compress&cs=tinysrgb&w=1200")).arrayBuffer());
 const fotoPath = `${FROM}/teste-foto-cliente.jpg`;
 await sb.storage.from("fotos-clientes").upload(fotoPath, fotoBytes, { contentType: "image/jpeg", upsert: true });
-const fotoCliente = sb.storage.from("fotos-clientes").getPublicUrl(fotoPath).data.publicUrl;
+const fotoCliente = `fotos-clientes/${fotoPath}`;
 {
   const conv = await conversation();
   conv.ultimaFoto = { url: fotoCliente, em: new Date().toISOString() };

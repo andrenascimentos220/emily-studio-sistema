@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { getOpenAIClient } from "@/lib/ai/openai";
 import { analiseValida, TIPOS_FOTO, VERSAO_ANALISE, ZONAS_LIVRES, type AnaliseFoto } from "@/lib/design/kit";
+import { lerImagem } from "@/lib/storage/foto-privada";
 
 // Análise fotográfica do Diretor de Arte (GPT-4o-mini com visão), feita UMA vez por foto e guardada
 // no catálogo: tipo da foto, ponto focal, até 3 pontos de interesse (alvos das setas de callout) e a
@@ -81,12 +82,10 @@ export async function analisarFoto(foto: Buffer): Promise<AnaliseFoto | null> {
   }
 }
 
-/** Baixa e analisa a foto de uma URL pública. */
+/** Lê e analisa a foto da arte (da cliente, do estúdio ou do banco de imagens). */
 export async function analisarFotoDaUrl(url: string): Promise<AnaliseFoto | null> {
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    return analisarFoto(Buffer.from(await res.arrayBuffer()));
+    return await analisarFoto(Buffer.from((await lerImagem(url)).data));
   } catch {
     return null;
   }

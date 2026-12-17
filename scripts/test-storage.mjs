@@ -8,19 +8,20 @@ for (const l of readFileSync(".env.local", "utf8").split(/\r?\n/)) {
 const { savePendingPhoto, consumePendingPhoto, removeAllClientPhotos } = await import("../lib/storage/client-photos.ts");
 const { savePostState, loadPostState, removePostStates } = await import("../lib/storage/post-state.ts");
 const { getSupabaseAdmin } = await import("../lib/supabase/client.ts");
+const { lerImagem } = await import("../lib/storage/foto-privada.ts");
 const { isApprovalCommand } = await import("../lib/flow/commands.ts");
 const sb = getSupabaseAdmin();
 const FROM = "5500000000000";
 let falhas = 0;
 const check = (ok, msg) => { if (!ok) falhas++; console.log(`  ${ok ? "✔" : "✘"} ${msg}`); };
 
-console.log("1) Foto pendente (bucket público fotos-clientes)");
+console.log("1) Foto pendente (bucket privado fotos-clientes)");
 const img = await (await fetch("https://images.pexels.com/photos/7755531/pexels-photo-7755531.jpeg?auto=compress&cs=tinysrgb&w=400")).arrayBuffer();
 const pendUrl = await savePendingPhoto(FROM, img, "image/jpeg");
-check((await fetch(pendUrl)).status === 200, `pendente acessível publicamente: ${pendUrl}`);
+check((await lerImagem(pendUrl)).data.byteLength === img.byteLength, "pendente legível pelo servidor");
 const { data: post } = await sb.from("posts").insert({ telefone_cliente: FROM, nicho: "teste", acao_promocional: "teste", texto_destaque: "TESTE", status: "aguardando_aprovacao" }).select("id").single();
 const usada = await consumePendingPhoto(FROM, post.id);
-check(usada?.endsWith(`${FROM}/${post.id}.jpg`) && (await fetch(usada)).status === 200, `foto movida para o post: ${usada}`);
+check(usada?.endsWith(`${FROM}/${post.id}.jpg`) && (await lerImagem(usada)).data.byteLength === img.byteLength, "foto movida para o post");
 check((await consumePendingPhoto(FROM, "outro")) === null, "não há mais foto pendente");
 
 console.log("2) Estado do post (bucket privado posts-estado)");

@@ -93,7 +93,7 @@ const v1 = await waitFor("post v1 aguardando aprovação", async () => {
 });
 const s1 = await state(v1.id);
 check(s1?.versao === 1, `post ${v1.id} v1 aguardando aprovação`);
-check(s1?.fotoPropria && s1.fotoUrl.includes("/fotos-clientes/"), `arte usa a foto do cliente: ${s1?.fotoUrl}`);
+check(s1?.fotoPropria && s1.fotoUrl.includes("fotos-clientes/"), "arte usa a foto do cliente");
 const { data: aindaPendente } = await sb.storage.from("fotos-clientes").list(FROM, { search: "pendente" });
 check(!aindaPendente?.length, "foto pendente consumida (movida para o post)");
 check(Boolean(v1.image_url) && s1?.legenda.includes("#"), "arte e legenda geradas");

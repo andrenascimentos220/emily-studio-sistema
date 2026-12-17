@@ -3,10 +3,10 @@ import { getSupabaseAdmin } from "@/lib/supabase/client";
 // Buckets do Supabase Storage usados pelo fluxo (criados automaticamente na 1ª utilização).
 
 export const BUCKETS = {
-  /** Fotos enviadas pelos clientes no WhatsApp. Contém dado pessoal: em uma instalação nova, crie como privado e sirva por URL assinada. */
+  /** Fotos enviadas pelo WhatsApp. Privado: o caminho tem o telefone. Leitura só por lib/storage/foto-privada.ts. */
   fotosClientes: {
     name: "fotos-clientes",
-    public: true,
+    public: false,
     fileSizeLimit: 10 * 1024 * 1024,
     allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
   },
@@ -75,12 +75,12 @@ export function ensureBucket(bucket: BucketConfig): Promise<void> {
       const { data } = await storage.getBucket(bucket.name);
       if (data) {
         // Bucket antigo sem um formato que o código passou a aceitar (ex.: PNG nas fotos do estúdio):
-        // acrescenta o formato, sem mexer nos arquivos.
+        // acrescenta o formato, sem mexer nos arquivos nem na visibilidade (trocá-la é decisão manual).
         const atuais = (data as { allowed_mime_types?: string[] | null }).allowed_mime_types;
         const faltam = atuais?.length ? bucket.allowedMimeTypes.filter((m) => !atuais.includes(m)) : [];
         if (faltam.length) {
           const { error } = await storage.updateBucket(bucket.name, {
-            public: bucket.public,
+            public: data.public,
             fileSizeLimit: bucket.fileSizeLimit,
             allowedMimeTypes: [...new Set([...atuais!, ...bucket.allowedMimeTypes])],
           });
