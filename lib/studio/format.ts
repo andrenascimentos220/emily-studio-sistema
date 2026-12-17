@@ -13,7 +13,10 @@ export function hojeISO(ref = new Date()): string {
 }
 
 export function isDataISO(v: unknown): v is string {
-  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T12:00:00Z`);
+  // O JavaScript aceita 31/02 e rola para março; aqui a data precisa existir.
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 /** Soma dias a uma data YYYY-MM-DD (sem depender do fuso da máquina). */

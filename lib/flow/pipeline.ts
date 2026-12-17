@@ -439,6 +439,8 @@ async function processarLote(telefone: string, itens: Entrada[]): Promise<void> 
   } catch (error) {
     console.error(`${tag}: falha no processamento:`, error);
     if (ctx) await reply(ctx, MSG.falhaGeracao);
+    // Falhou antes de montar o contexto (ex.: Storage fora do ar): sem isto a mensagem sumiria sem resposta.
+    else await sendWhatsAppText(ultimo.message.from, MSG.falhaGeracao, { phoneNumberId: ultimo.phoneNumberId }).catch((e) => console.error(`${tag}: falha ao avisar do erro:`, e));
   } finally {
     if (ctx) await calarAck(ctx);
     if (ctx) await saveConversation(ctx.conv).catch((e) => console.error(`${tag}: falha ao salvar a conversa:`, e));
@@ -541,7 +543,7 @@ async function tratarAgendaAberta(text: string, ctx: Ctx, fotoUrl?: string): Pro
   const pedido = text ? lerPedidoAgendaAberta(text, hoje) : null;
   try {
     if (pedido) {
-      console.log(`${ctx.tag}: pedido de ARTE de agenda aberta: ${JSON.stringify(pedido)}`);
+      console.log(`${ctx.tag}: pedido de ARTE de agenda aberta: ${conteudo(pedido)}`);
       await ack(ctx, "Vou olhar seus horários livres e montar a arte ✨");
       await iniciarAgendaAberta(pedido, canalAgendaAberta(ctx), fotoUrl);
       return true;
@@ -1028,10 +1030,10 @@ async function createPost(
   // Curso só quando ELA fala de curso/turma/alunas/vagas (ou cita um curso da marca pelo nome).
   const semCurso = semCursoInventado(dados, mensagensDela, { cursos: brand.cursos });
   if (semCurso.mudou) {
-    console.log(`${ctx.tag}:    curso inventado removido (ela não falou de curso): "${dados.texto_destaque}" ${JSON.stringify(dados.servicos)}`);
+    console.log(`${ctx.tag}:    curso inventado removido (ela não falou de curso): ${conteudo(dados.texto_destaque)} ${conteudo(dados.servicos)}`);
     dados = semCurso.dados;
   }
-  console.log(`${ctx.tag}: dados do post (${elapsed(t)}):`, dados);
+  console.log(`${ctx.tag}: dados do post (${elapsed(t)}): ${conteudo(dados)}`);
   const diaDePostar = diaDePostarDo({ dados, mensagens: [input.text] });
   if (diaDePostar) console.log(`${ctx.tag}:    dia de postar: "${diaDePostar}" (fica fora da arte)`);
 
@@ -1167,7 +1169,7 @@ async function createPost(
       });
     if (novos.length >= 2) {
       state.dados = { ...state.dados, itens: itensDaArte(novos) };
-      console.log(`${ctx.tag}:    benefícios pedidos na 1ª mensagem: ${JSON.stringify(novos)}`);
+      console.log(`${ctx.tag}:    benefícios pedidos na 1ª mensagem: ${conteudo(novos)}`);
     }
   }
   if (kit && state.direcao) {
@@ -1440,7 +1442,7 @@ async function revisePost(
     const subtitulo = doGpt && !ehTopico(doGpt.subtitulo) ? String(doGpt.subtitulo ?? "") : "";
     acoes = [...acoes.filter((a) => a.tipo !== "texto_arte"), { tipo: "texto_arte", titulo, subtitulo, itens: itensFinais.join(" | ") }];
     interp = { ...interp, insatisfeito: false, naoSuportado: semFalsosNaoSuportados(interp.naoSuportado).filter((s) => !/texto|t[ií]tulo|frase/i.test(s)) };
-    console.log(`${ctx.tag}:    lista na mensagem: ${itensFinais.length} tópicos${titulo ? ` + título "${titulo}"` : ""} → Editorial List`);
+    console.log(`${ctx.tag}:    lista na mensagem: ${itensFinais.length} tópicos${titulo ? ` + título ${conteudo(titulo)}` : ""} → Editorial List`);
   }
 
   // Kit Editorial: atmosfera ("mais escuro/luxo", "mais claro", "usa a cor da marca", "muda o clima") e
@@ -1493,7 +1495,7 @@ async function revisePost(
         subtitulo: atual.dados.subtitulo,
       });
       if (corr) {
-        console.log(`${ctx.tag}:    correção de texto: ${JSON.stringify(corr)}`);
+        console.log(`${ctx.tag}:    correção de texto: ${conteudo(corr)}`);
         acoes = [{ tipo: "texto_arte", titulo: corr.titulo, subtitulo: corr.subtitulo }];
       }
     } catch (e) {
@@ -1517,7 +1519,7 @@ async function revisePost(
         return null;
       });
       if (nova) {
-        console.log(`${ctx.tag}:    frase nova para a arte: ${JSON.stringify(nova)}`);
+        console.log(`${ctx.tag}:    frase nova para a arte: ${conteudo(nova)}`);
         acoes = [...acoes.filter((a) => a.tipo !== "texto_arte"), { tipo: "texto_arte", titulo: nova.titulo, subtitulo: nova.subtitulo }];
       }
     }
@@ -1533,7 +1535,7 @@ async function revisePost(
         oferta: atual.dados.acao_promocional, servicos: atual.dados.servicos ?? [], curso: ehPostDeCurso(atual.dados),
       }).catch(() => null);
       if (nova?.titulo && normalizeText(nova.titulo) !== normalizeText(atual.dados.texto_destaque)) {
-        console.log(`${ctx.tag}:    título novo de verdade (o pedido não ditou o texto): "${nova.titulo}"`);
+        console.log(`${ctx.tag}:    título novo de verdade (o pedido não ditou o texto): ${conteudo(nova.titulo)}`);
         acoes = [...acoes.filter((a) => a.tipo !== "texto_arte"), { tipo: "texto_arte", titulo: nova.titulo, subtitulo: typeof texto?.subtitulo === "string" ? texto.subtitulo : "" }];
       }
     }
@@ -1552,7 +1554,7 @@ async function revisePost(
   if (pedidoFoto.retoque.length) {
     interp = { ...interp, insatisfeito: false, naoSuportado: pedidoFoto.naoSuportado };
     avisosFoto.push(MSG.retoqueNaFoto(pedidoFoto.retoque));
-    console.log(`${ctx.tag}:    retoque dentro da foto não suportado: ${JSON.stringify(pedidoFoto.retoque)}${pedidoFoto.descartouTroca ? " (troca de foto/estilo do GPT descartada)" : ""}`);
+    console.log(`${ctx.tag}:    retoque dentro da foto não suportado: ${conteudo(pedidoFoto.retoque)}${pedidoFoto.descartouTroca ? " (troca de foto/estilo do GPT descartada)" : ""}`);
   }
   if (pedidoFoto.semFotoAnterior) avisosFoto.push(MSG.semFotoAnterior);
   if (fotoDeVolta || pedidoFoto.semFotoAnterior) {
@@ -1570,9 +1572,9 @@ async function revisePost(
     fotoDaPessoa = candidatas.find((f) => f.url !== atual.fotoUrl) ?? candidatas[0] ?? null;
     if (fotoDaPessoa) {
       acoes = acoes.filter((a) => a.tipo !== "usar_foto_cliente" && a.tipo !== "trocar_foto");
-      console.log(`${ctx.tag}:    foto de pessoa pedida (${JSON.stringify(pessoa)}) → foto do estúdio ${fotoDaPessoa.id}${fotoDaPessoa.nota ? ` ("${fotoDaPessoa.nota}")` : ""}`);
+      console.log(`${ctx.tag}:    foto de pessoa pedida (${conteudo(pessoa)}) → foto do estúdio ${fotoDaPessoa.id}${fotoDaPessoa.nota ? ` (nota: ${conteudo(fotoDaPessoa.nota)})` : ""}`);
     } else {
-      console.log(`${ctx.tag}:    foto de pessoa pedida (${JSON.stringify(pessoa)}) — nenhuma foto do estúdio com essa nota/etiqueta${doZap ? " (vale a foto do WhatsApp)" : ""}`);
+      console.log(`${ctx.tag}:    foto de pessoa pedida (${conteudo(pessoa)}) — nenhuma foto do estúdio com essa nota/etiqueta${doZap ? " (vale a foto do WhatsApp)" : ""}`);
     }
   }
   // Foto: "usa a minha foto" busca a última foto da cliente; a foto dela nunca é trocada pelo
@@ -2377,7 +2379,7 @@ async function caberNaArte(draft: PostState, ctx: Ctx, atual?: PostState): Promi
         notas.push(`✂️ O título não cabia inteiro na arte: deixei "${r.titulo}" (frase completa, sem cortar no meio).`);
       }
       if (itensPassam) draft.dados = { ...draft.dados, itens: r.itens };
-      console.log(`${ctx.tag}:    textos condensados para caber: título "${r.titulo}", ${r.itens.length} tópicos`);
+      console.log(`${ctx.tag}:    textos condensados para caber: título ${conteudo(r.titulo)}, ${r.itens.length} tópicos`);
     } catch (e) {
       // Sem a IA, o motor ainda encurta sem cortar frase (lib/design/copy fraseQueCabe).
       console.warn(`${ctx.tag}:    falha ao condensar os textos da arte (fica o encurtamento automático):`, e);

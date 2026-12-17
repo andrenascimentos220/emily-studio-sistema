@@ -115,5 +115,27 @@ const vertical = caberEm(3024, 4032, 2400);
 ok(vertical.w === 1800 && vertical.h === 2400, "foto vertical mantém a proporção");
 ok(caberEm(800, 600, 2400).w === 800, "foto pequena não é ampliada");
 
+// Erro da Meta: vai para o log e para o banco (notificacao_erro), então não pode levar o telefone.
+{
+  const { sendWhatsAppText } = await import("@/lib/whatsapp/send");
+  const antes = { fetch: globalThis.fetch, token: process.env.WHATSAPP_ACCESS_TOKEN, id: process.env.WHATSAPP_PHONE_NUMBER_ID };
+  process.env.WHATSAPP_ACCESS_TOKEN = "teste";
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "1";
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: 100, message: "to 5500900001234 inválido" } }), { status: 400 });
+  const erro = await sendWhatsAppText("5500900001234", "oi").then(() => null, (e) => e);
+  globalThis.fetch = antes.fetch;
+  if (antes.token === undefined) delete process.env.WHATSAPP_ACCESS_TOKEN; else process.env.WHATSAPP_ACCESS_TOKEN = antes.token;
+  if (antes.id === undefined) delete process.env.WHATSAPP_PHONE_NUMBER_ID; else process.env.WHATSAPP_PHONE_NUMBER_ID = antes.id;
+  ok(erro && !erro.message.includes("5500900001234") && erro.message.includes("…1234"), "erro de envio da Meta sai sem o telefone");
+  ok(erro?.code === 100 && erro?.status === 400, "código e status da Meta continuam no erro");
+}
+
+// Datas que não existem (o JavaScript rolaria 31/02 para março).
+{
+  const { isDataISO } = await import("@/lib/studio/format");
+  ok(["2026-02-31", "2026-04-31", "2027-02-29", "2026-13-01", "2026-1-1", "", null].every((d) => !isDataISO(d)), "data impossível é recusada");
+  ok(["2026-12-31", "2027-01-01", "2028-02-29"].every((d) => isDataISO(d)), "virada de ano e 29/02 bissexto passam");
+}
+
 console.log(falhas ? `\n${falhas} falha(s)` : "\nTudo certo.");
 process.exit(falhas ? 1 : 0);

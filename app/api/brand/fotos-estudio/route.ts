@@ -1,4 +1,6 @@
+import { revalidateTag } from "next/cache";
 import { requireStudioApi } from "@/lib/auth/session";
+import { VITRINE_TAG } from "@/lib/data/public/vitrine";
 import {
   adicionarFotoEstudio,
   atualizarFotoEstudio,
@@ -21,6 +23,12 @@ import { MAX_FOTOS_ESTUDIO } from "@/lib/design/studio-photos";
 // Todas devolvem o catálogo atualizado em { fotos, max }.
 
 const resposta = (fotos: unknown, extra: Record<string, unknown> = {}) => Response.json({ fotos, max: MAX_FOTOS_ESTUDIO, ...extra });
+
+/** Resposta depois de mudar o catálogo: a vitrine pública guarda as fotos em cache e precisa reler. */
+function alterada(fotos: unknown, extra: Record<string, unknown> = {}): Response {
+  revalidateTag(VITRINE_TAG, { expire: 0 });
+  return resposta(fotos, extra);
+}
 
 function falha(error: unknown, acao: string): Response {
   if (error instanceof FotoEstudioError) return Response.json({ error: error.message }, { status: 400 });
@@ -55,7 +63,7 @@ export async function POST(request: Request): Promise<Response> {
     const arquivo = arquivos[0];
     if (arquivo.size > FOTO_ENVIO_MAX_BYTES) return Response.json({ error: "A foto passa de 9 MB." }, { status: 400 });
     try {
-      return resposta(await substituirArquivoFotoEstudio(auth.brandId, substituir, Buffer.from(await arquivo.arrayBuffer())));
+      return alterada(await substituirArquivoFotoEstudio(auth.brandId, substituir, Buffer.from(await arquivo.arrayBuffer())));
     } catch (error) {
       return falha(error, "salvar a foto recortada");
     }
@@ -77,7 +85,7 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
   if (erros.length && erros.length === arquivos.length) return Response.json({ error: erros.join(" "), fotos, max: MAX_FOTOS_ESTUDIO }, { status: 400 });
-  return resposta(fotos, erros.length ? { avisos: erros } : {});
+  return alterada(fotos, erros.length ? { avisos: erros } : {});
 }
 
 export async function PATCH(request: Request): Promise<Response> {
@@ -88,11 +96,11 @@ export async function PATCH(request: Request): Promise<Response> {
     if (!corpo || typeof corpo.id !== "string") return Response.json({ error: "Foto não informada." }, { status: 400 });
     if (corpo.girar !== undefined) {
       const graus = corpo.girar === 180 || corpo.girar === 270 ? corpo.girar : 90;
-      return resposta(await girarFotoEstudio(auth.brandId, corpo.id, graus));
+      return alterada(await girarFotoEstudio(auth.brandId, corpo.id, graus));
     }
     const tags = Array.isArray(corpo.tags) ? corpo.tags : undefined;
     const nota = typeof corpo.nota === "string" ? corpo.nota : undefined;
-    return resposta(await atualizarFotoEstudio(auth.brandId, corpo.id, { tags, nota }));
+    return alterada(await atualizarFotoEstudio(auth.brandId, corpo.id, { tags, nota }));
   } catch (error) {
     return falha(error, "salvar a alteração");
   }
@@ -104,7 +112,7 @@ export async function DELETE(request: Request): Promise<Response> {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return Response.json({ error: "Foto não informada." }, { status: 400 });
   try {
-    return resposta(await removerFotoEstudio(auth.brandId, id));
+    return alterada(await removerFotoEstudio(auth.brandId, id));
   } catch (error) {
     return falha(error, "remover a foto");
   }

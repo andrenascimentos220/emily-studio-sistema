@@ -2,6 +2,8 @@
 // Mensagens livres (não-template) só são entregues dentro da janela de 24h
 // desde a última mensagem do cliente — o caso deste fluxo (o cliente acabou de enviar o pedido).
 
+import { semNumeros } from "@/lib/whatsapp/registro";
+
 const DEFAULT_GRAPH_API_VERSION = "v24.0";
 
 export interface SendImageOptions {
@@ -230,13 +232,13 @@ async function postMessage(
       // corpo não-JSON: segue sem código
     }
     throw new WhatsAppApiError(
-      `WhatsApp (envio de ${payload.type} para ${to}): HTTP ${response.status} ${text}`,
+      `WhatsApp (envio de ${payload.type} para …${to.slice(-4)}): HTTP ${response.status} ${semNumeros(text)}`,
       response.status,
       code,
     );
   }
   const body = JSON.parse(text) as { messages?: { id: string }[] };
   const id = body.messages?.[0]?.id;
-  if (!id) throw new Error(`WhatsApp: resposta sem id de mensagem: ${text}`);
+  if (!id) throw new Error(`WhatsApp: resposta sem id de mensagem: ${semNumeros(text)}`);
   return id;
 }

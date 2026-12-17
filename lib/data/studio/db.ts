@@ -19,7 +19,8 @@ export function studioDb(): SupabaseClient {
 /** Lança um erro legível (o detalhe técnico vai para o log do servidor). */
 export function check<T>(res: { data: T; error: { message: string; code?: string } | null }, contexto: string): T {
   if (res.error) {
-    console.error(`[studio] ${contexto}:`, res.error);
+    // Só código e mensagem: o `details` do Postgres pode trazer a linha inteira (nome, telefone, alergias).
+    console.error(`[studio] ${contexto}:`, res.error.code ?? "sem código", res.error.message);
     throw new StudioError(contexto, res.error.code);
   }
   return res.data;
