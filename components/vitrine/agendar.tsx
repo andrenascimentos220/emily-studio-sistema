@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Comprovante } from "@/lib/data/public/agendamento";
 import { formatBRL, hojeISO } from "@/lib/studio/format";
 import { diaCurtoPt, diaLongoPt, mascaraWhatsApp, mesCurtoPt, nomeBonito } from "@/lib/studio/texto-pt";
+import { enviarReserva, HORARIOS_SEM_CONEXAO } from "@/lib/studio/reserva";
 import { proximosDias, SIGLAS_DIAS, diaDaSemana } from "@/lib/studio/horarios";
 import type { HorariosConfig } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
@@ -88,15 +89,17 @@ export function FluxoAgendamento({
   const [comprovante, setComprovante] = useState<Comprovante | null>(null);
   const [f, setF] = useState({ nome: "", telefone: "", nascimento: "", alergias: "", observacoes: "", site: "" });
   const pedido = useRef(0);
+  /** Horário cujo envio ficou sem resposta: pode já estar reservado para esta cliente. */
+  const incerta = useRef<string | null>(null);
 
-  const escolherDia = (d: string) => {
+  const escolherDia = (d: string, aviso: string | null = null) => {
     setDia(d);
     setHora(null);
     setSlots(null);
-    setErro(null);
+    setErro(aviso);
     const n = ++pedido.current;
     startCarregar(async () => {
-      const r = await horariosLivresAction(servico.id, d);
+      const r = await horariosLivresAction(servico.id, d).catch(() => ({ ok: false as const, message: HORARIOS_SEM_CONEXAO }));
       if (n !== pedido.current) return; // a cliente já trocou de dia
       if (r.ok) setSlots(r.data);
       else setErro(r.message);
@@ -108,17 +111,20 @@ export function FluxoAgendamento({
     if (!dia || !hora) return;
     setErro(null);
     startEnviar(async () => {
-      const r = await agendarAction({ servico_id: servico.id, dia, hora, ...f });
-      if (r.ok) {
+      const chave = `${dia} ${hora}`;
+      const r = await enviarReserva(() => agendarAction({ servico_id: servico.id, dia, hora, ...f }), { jaIncerta: incerta.current === chave });
+      if (r.tipo === "ok") {
         setComprovante(r.data);
         setEtapa("pronto");
         return;
       }
+      // Sem resposta: fica nesta tela, com tudo preenchido, e orienta a conferir antes de marcar outro.
+      if (r.tipo === "incerta") incerta.current = chave;
       setErro(r.message);
       // Horário tomado por outra cliente: volta para a escolha com a lista atualizada.
-      if (/reservar este horário|ocupado|Escolha outro/i.test(r.message)) {
+      if (r.tipo === "recusada" && r.trocarHorario) {
         setEtapa("horario");
-        escolherDia(dia);
+        escolherDia(dia, r.message);
       }
     });
   };
@@ -161,7 +167,7 @@ export function FluxoAgendamento({
             )}
           </div>
 
-          {dia && (
+          {dia && !(erro && slots === null && !carregando) && (
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">Horários livres · {diaLongoPt(dia)}</span>
               {carregando || slots === null ? (

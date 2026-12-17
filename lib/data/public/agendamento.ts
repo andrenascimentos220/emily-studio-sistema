@@ -9,7 +9,7 @@ import type { AgendamentoVitrineInput } from "@/lib/validations/studio";
 import { agendamentoVitrineSchema } from "@/lib/validations/studio";
 import { BOTOES_AGENDA, linkParaCliente, mensagemParaCliente, resumoNovoAgendamento } from "@/lib/agenda/texto";
 import { urlPublica } from "@/lib/site-url";
-import { bloqueiosEntre, comoOcupados } from "@/lib/agenda/bloqueios";
+import { bloqueiosEntre, BloqueiosIndisponiveis, comoOcupados } from "@/lib/agenda/bloqueios";
 import { comHorariosPorDia } from "@/lib/agenda/horarios-dia";
 import { enviarAvisoNovoAgendamento, registrarEnvioDoAviso, type ResultadoAviso } from "@/lib/data/public/aviso-estudio";
 import { mesmoTelefone, normalizarWhatsApp } from "@/lib/studio/whatsapp";
@@ -36,7 +36,18 @@ const MENSAGENS: Record<string, string> = {
   HORARIO_OCUPADO: "Poxa, alguém acabou de reservar este horário. Escolha outro, por favor.",
   LIMITE_AGENDAMENTOS: "Você já tem horários reservados. Para marcar mais, fale com o estúdio pelo WhatsApp.",
   CONFIG_AUSENTE: "A agenda online ainda não está disponível.",
+  AGENDA_INDISPONIVEL: "Não conseguimos conferir a agenda do estúdio agora, por isso nada foi reservado. Tente de novo em instantes ou fale com o estúdio pelo WhatsApp.",
 };
+
+/** Folgas e bloqueios do período. Sem conseguir ler, recusa: nunca oferece nem reserva um dia de folga. */
+async function folgasEntre(brandId: string, de: string, ate: string) {
+  try {
+    return await bloqueiosEntre(brandId, de, ate);
+  } catch (e) {
+    if (e instanceof BloqueiosIndisponiveis) throw new AgendamentoErro(MENSAGENS.AGENDA_INDISPONIVEL);
+    throw e;
+  }
+}
 
 async function contexto() {
   const marca = await getBrandProfile();
@@ -77,7 +88,7 @@ export async function horariosDoDia(servicoId: string, dia: string): Promise<str
     .lt("inicio", ate);
   if (error) throw new AgendamentoErro("Não foi possível carregar os horários agora.");
   // Bloqueios do estúdio ("bloqueia sexta de tarde", pelo WhatsApp) também ocupam o horário.
-  const bloqueios = comoOcupados(await bloqueiosEntre(brandId, de, ate));
+  const bloqueios = comoOcupados(await folgasEntre(brandId, de, ate));
   return horariosLivres({ dia, duracaoMin: servico.duracao, cfg: cfg.horarios, ocupados: [...(data ?? []), ...bloqueios] });
 }
 
@@ -103,7 +114,7 @@ export async function agendarPelaVitrine(input: AgendamentoVitrineInput, opts: {
   const servico = await servicoAgendavel(brandId, v.servico_id);
   const inicio = paraTimestamp(v.dia, v.hora);
   const fim = new Date(Date.parse(inicio) + servico.duracao * 60_000).toISOString();
-  if ((await bloqueiosEntre(brandId, inicio, fim)).length) throw new AgendamentoErro(MENSAGENS.HORARIO_BLOQUEADO);
+  if ((await folgasEntre(brandId, inicio, fim)).length) throw new AgendamentoErro(MENSAGENS.HORARIO_BLOQUEADO);
   // Horário próprio do dia (ex.: sábado até 14:00): o banco só revalida o expediente geral.
   const exp = expedienteDo(cfg.horarios, v.dia);
   if (v.hora < exp.inicio || partesLocais(fim).hora > exp.fim || partesLocais(fim).dia !== v.dia) throw new AgendamentoErro(MENSAGENS.FORA_DO_EXPEDIENTE);
@@ -127,7 +138,7 @@ export async function agendarPelaVitrine(input: AgendamentoVitrineInput, opts: {
   const r = data as { agendamento_id: string; cliente_nome: string; whatsapp: string; inicio: string; fim: string; alergias: string };
   const { dia, hora } = partesLocais(r.inicio);
   const horaFim = partesLocais(r.fim).hora;
-  const alergiasAgora = v.alergias || r.alergias;
+  const alergiasAgora = v.alergias || r.alergias; // só para o aviso do estúdio
 
   // A reserva da vitrine já nasce CONFIRMADA (é o que o comprovante diz à cliente). A função atômica
   // do banco grava "agendado" (trava o horário); promove na sequência, só se ainda estiver assim.
@@ -173,16 +184,18 @@ export async function agendarPelaVitrine(input: AgendamentoVitrineInput, opts: {
   await registrarEnvioDoAviso(r.agendamento_id, envio ? { ok: true, envio } : { ok: false, erro: erroAviso ?? "Falha ao enviar pelo WhatsApp" });
   await push;
 
+  // Rota sem login: saber o WhatsApp de alguém não pode revelar a ficha dela. O comprovante só
+  // repete o que veio NESTA requisição; nome e alergias do cadastro vão apenas para o estúdio.
   const contato = normalizarWhatsApp(marca.telefone);
   return {
     codigo: r.agendamento_id.slice(0, 8).toUpperCase(),
-    nome: r.cliente_nome,
+    nome: nomeBonito(v.nome),
     servico: servico.nome,
     valor: servico.preco,
     dia,
     hora,
     horaFim,
-    alergias: alergiasAgora,
+    alergias: v.alergias,
     estudioAvisado: avisado,
     whatsappEstudio: contato ? `https://wa.me/${contato}` : null,
   };

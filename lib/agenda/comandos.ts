@@ -1,7 +1,7 @@
 import "server-only";
 import { conteudo } from "@/lib/whatsapp/registro";
 import { classificarAgendaGPT } from "@/lib/ai/agenda";
-import { bloqueiosEntre, comoOcupados, criarBloqueio, listarBloqueios, removerBloqueios, type Bloqueio } from "@/lib/agenda/bloqueios";
+import { bloqueiosEntre, BloqueiosIndisponiveis, comoOcupados, criarBloqueio, listarBloqueios, removerBloqueios, type Bloqueio } from "@/lib/agenda/bloqueios";
 import { cancelarPeloBot, contexto, itensDoDia, mesmoNumero, type Contexto } from "@/lib/agenda/bot";
 import {
   classificarAgenda,
@@ -140,12 +140,12 @@ async function livresDoDia(c: Contexto, dia: string, duracao: number, agora?: Da
   return horariosLivres({ dia, duracaoMin: duracao, cfg: c.cfg.horarios, ocupados: [...ocupados, ...bloqueios], agora });
 }
 
-/** O que ocupa [inicio, fim): atendimento ativo ou bloqueio. */
-async function conflitoEm(c: Contexto, inicio: number, fim: number): Promise<{ atendimento?: Linha; bloqueio?: Bloqueio } | null> {
+/** O que ocupa [inicio, fim): atendimento ativo (menos `ignorarId`, o que está sendo remarcado) ou bloqueio. */
+async function conflitoEm(c: Contexto, inicio: number, fim: number, ignorarId?: string): Promise<{ atendimento?: Linha; bloqueio?: Bloqueio } | null> {
   const de = new Date(inicio - 24 * 3_600_000).toISOString();
   const ate = new Date(fim).toISOString();
   const alvo = { inicio, fim };
-  const atendimento = (await atendimentosEntre(c.brandId, de, ate, ATIVOS)).find((l) => sobrepoe({ inicio: Date.parse(l.inicio), fim: fimDe(l) }, alvo));
+  const atendimento = (await atendimentosEntre(c.brandId, de, ate, ATIVOS)).find((l) => l.id !== ignorarId && sobrepoe({ inicio: Date.parse(l.inicio), fim: fimDe(l) }, alvo));
   if (atendimento) return { atendimento };
   const bloqueio = (await bloqueiosEntre(c.brandId, new Date(inicio).toISOString(), ate))[0];
   return bloqueio ? { bloqueio } : null;
@@ -168,7 +168,13 @@ const fresco = (p: AgendaPendente | undefined, agora: number) => (p && agora - D
  * Nunca lê nem grava o estado do post; só ctx.conv.agendaPendente.
  */
 export async function responderAgenda(e: EntradaAgenda): Promise<RespostaBot[] | null> {
-  const r = await responder(e);
+  const antes = e.conv.agendaPendente;
+  const r = await responder(e).catch((err: unknown): RespostaBot[] => {
+    // Sem saber das folgas, nada é marcado; a confirmação pendente continua valendo para tentar de novo.
+    if (!(err instanceof BloqueiosIndisponiveis)) throw err;
+    e.conv.agendaPendente = antes;
+    return [{ texto: "Não consegui conferir as folgas e os bloqueios da agenda agora 😕 Por segurança, não alterei nada. Tente de novo em instantes." }];
+  });
   // Marca o turno de agenda: a mensagem seguinte ganha esse contexto no classificador.
   if (r) e.conv.agendaEm = new Date().toISOString();
   // "Seu post continua salvo" só quando a ação termina (nada pendente): nas etapas intermediárias
@@ -662,11 +668,33 @@ async function prepararRemarcacao(c: Contexto, cmd: Extract<ComandoAgenda, { tip
   ];
 }
 
-async function gravarRemarcacao(c: Contexto, p: Extract<AgendaPendente, { tipo: "remarcar" }>, hoje: string): Promise<RespostaBot[]> {
+async function gravarRemarcacao(c: Contexto, p: Extract<AgendaPendente, { tipo: "remarcar" }>, e: EntradaAgenda, hoje: string): Promise<RespostaBot[]> {
+  const NAO_MARCADO = "Esse atendimento não está mais marcado (foi concluído, cancelado ou excluído) — não mudei nada.";
+  const lido = await studioDb().from("agendamentos").select(SELECT).eq("brand_id", c.brandId).eq("id", p.id).in("status", ATIVOS).maybeSingle();
+  if (lido.error) throw new Error(`agenda: ${lido.error.message}`);
+  const atual = lido.data as unknown as Linha | null;
+  if (!atual) return [{ texto: NAO_MARCADO }];
+
+  // A confirmação vale por 30 min: nesse meio-tempo a vitrine ou o painel podem ter ocupado o horário.
+  const ini = Date.parse(p.inicio);
+  const duracao = Number(atual.duracao_min) || 60;
+  const conflito = await conflitoEm(c, ini, ini + duracao * 60_000, p.id);
+  if (conflito) {
+    const { dia, hora: h } = partesLocais(p.inicio);
+    const livres = await livresDoDia(c, dia, duracao, e.agora);
+    return perguntar(
+      e,
+      { tipo: "remarcar", resto: "", id: p.id, dia },
+      `⚠️ O horário das ${h} ${quando(dia, hoje)} acabou de ser ${conflito.atendimento ? `ocupado por *${nomeDe(conflito.atendimento)}*` : "bloqueado"}. Não remarquei: *${nomeDe(atual)}* continua ${quando(partesLocais(atual.inicio).dia, hoje)} às ${hora(atual.inicio)}.${livres.length ? `\nLivres mais próximos: ${maisProximos(livres, h).join(" · ")}` : ""}\n\nQual horário prefere?`,
+      undefined,
+      { pergunta: "Para qual horário remarco? (ex.: 15h)" },
+    );
+  }
+
   const { data, error } = await studioDb().from("agendamentos").update({ inicio: p.inicio }).eq("brand_id", c.brandId).eq("id", p.id).in("status", ATIVOS).select(SELECT);
   if (error) throw new Error(`agenda: ${error.message}`);
   const l = (data?.[0] ?? null) as unknown as Linha | null;
-  if (!l) return [{ texto: "Esse atendimento não está mais marcado (foi concluído, cancelado ou excluído) — não mudei nada." }];
+  if (!l) return [{ texto: NAO_MARCADO }];
   const { dia, hora: h } = partesLocais(l.inicio);
   const msg = mensagemParaCliente(c.cfg.msg_confirmacao, { nome: nomeDe(l), servico: l.servico?.nome ?? "seu atendimento", dia, hora: h, preco: Number(l.valor) || 0 }, hoje);
   const link = linkParaCliente(l.cliente?.whatsapp || l.cliente?.telefone, msg);
@@ -742,7 +770,7 @@ async function executarPendente(c: Contexto, p: AgendaPendente, e: EntradaAgenda
     const b = { id: "", inicio: p.inicio, fim: p.fim, motivo: "", criado_em: "" };
     return [{ texto: `🔒 Bloqueado: ${dataCurta(dia)} (${faixaDoBloqueio(b)}). A vitrine não oferece mais esses horários.\nPara liberar: "desbloqueia ${formatData(dia, { day: "2-digit", month: "2-digit" })}".`, botoes: [BOTOES_AGENDA.dia(dia)] }];
   }
-  if (p.tipo === "remarcar") return gravarRemarcacao(c, p, hoje);
+  if (p.tipo === "remarcar") return gravarRemarcacao(c, p, e, hoje);
   return [];
 }
 

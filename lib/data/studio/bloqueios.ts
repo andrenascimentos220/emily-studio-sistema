@@ -42,11 +42,11 @@ export async function listarBloqueiosFuturos(): Promise<BloqueioPainel[]> {
   return (await listarBloqueios(brandId)).filter((b) => Date.parse(b.fim) > agora).map(paraPainel);
 }
 
-/** Bloqueios que tocam um dia (para a agenda). */
+/** Bloqueios que tocam um dia (só para exibir na agenda: uma falha de leitura não derruba a página). */
 export async function listarBloqueiosDoDia(dia: string): Promise<BloqueioPainel[]> {
   const { brandId } = await requireStudio();
   const { de, ate } = intervaloDoDia(dia);
-  return (await bloqueiosEntre(brandId, de, ate)).map(paraPainel);
+  return (await listarBloqueios(brandId)).filter((b) => Date.parse(b.inicio) < Date.parse(ate) && Date.parse(b.fim) > Date.parse(de)).map(paraPainel);
 }
 
 /** Cria o bloqueio de uma marca (sem sessão: o teste e a action usam a mesma regra). */

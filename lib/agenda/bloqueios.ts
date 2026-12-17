@@ -21,23 +21,31 @@ export interface Bloqueio {
 const caminho = (brandId: string) => `agenda/bloqueios-${brandId}.json`;
 const storage = () => getSupabaseAdmin().storage.from(BUCKETS.config.name);
 
-/** Lê os bloqueios para alterar e regravar: falha de leitura LANÇA (nunca vira lista vazia). */
+/** Não deu para saber se há folga ou bloqueio: quem decide sobre um horário deve recusar. */
+export class BloqueiosIndisponiveis extends Error {}
+
+/** Leitura estrita (alterar e regravar, ou decidir um horário): falha LANÇA, nunca vira lista vazia. */
 async function lerBloqueios(brandId: string): Promise<Bloqueio[]> {
-  const texto = await lerConfig(caminho(brandId));
-  if (!texto) return [];
-  const lista = JSON.parse(texto) as unknown;
+  let lista: unknown;
+  try {
+    const texto = await lerConfig(caminho(brandId));
+    if (!texto) return []; // o arquivo ainda não existe = nenhum bloqueio
+    lista = JSON.parse(texto);
+  } catch (e) {
+    console.error("[agenda] falha ao ler bloqueios:", e);
+    throw new BloqueiosIndisponiveis("Não foi possível conferir as folgas e os bloqueios da agenda.");
+  }
   return Array.isArray(lista)
     ? lista.filter((b): b is Bloqueio => Boolean(b && typeof b.id === "string" && typeof b.inicio === "string" && typeof b.fim === "string"))
     : [];
 }
 
-/** Todos os bloqueios da marca (vazio se não houver ou se o Storage falhar — nunca derruba a vitrine). */
+/** Todos os bloqueios, só para EXIBIR no painel e no bot (vazio se o Storage falhar). Para decidir um horário, use bloqueiosEntre(). */
 export async function listarBloqueios(brandId: string): Promise<Bloqueio[]> {
   try {
     return await lerBloqueios(brandId);
-  } catch (e) {
-    console.error("[agenda] falha ao ler bloqueios:", e);
-    return [];
+  } catch {
+    return []; // a falha já foi registrada
   }
 }
 
@@ -50,11 +58,11 @@ async function gravar(brandId: string, lista: Bloqueio[]): Promise<void> {
   if (error) throw new Error(`bloqueios: ${error.message}`);
 }
 
-/** Bloqueios que encostam no intervalo [de, ate). */
+/** Bloqueios que encostam no intervalo [de, ate). Falha de leitura LANÇA BloqueiosIndisponiveis: um dia de folga nunca aparece livre. */
 export async function bloqueiosEntre(brandId: string, de: string, ate: string): Promise<Bloqueio[]> {
   const a = Date.parse(de);
   const b = Date.parse(ate);
-  return (await listarBloqueios(brandId)).filter((x) => Date.parse(x.inicio) < b && Date.parse(x.fim) > a);
+  return (await lerBloqueios(brandId)).filter((x) => Date.parse(x.inicio) < b && Date.parse(x.fim) > a);
 }
 
 /** Bloqueios no formato de "ocupado" de horariosLivres() (início + duração). */
